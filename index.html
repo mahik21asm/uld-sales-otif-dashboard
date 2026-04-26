@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sales & OTIF Dashboard — ULD Plants INFA & INFB</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg:#f0f2f5; --card:#fff; --header-bg:#0d1b2a;
+      --accent1:#1a56db; --accent2:#e3a008;
+      --green:#0e9f6e; --red:#f05252; --amber:#f59e0b;
+      --text:#111827; --muted:#6b7280; --border:#e5e7eb;
+      --radius:10px; --shadow:0 1px 4px rgba(0,0,0,.08); --gap:16px;
+    }
+    *{margin:0;padding:0;box-sizing:border-box;}
+    body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:14px;}
+
+    /* ── HEADER ── */
+    .header{background:var(--header-bg);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;}
+    .header-left h1{font-size:17px;font-weight:700;letter-spacing:.3px;}
+    .header-left p{font-size:11px;color:#94a3b8;margin-top:3px;}
+    .header-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+    .filter-group{display:flex;flex-direction:column;gap:3px;}
+    .filter-group label{font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:.5px;}
+    .filter-group select{padding:5px 9px;border:1px solid #334155;border-radius:6px;background:#1e293b;color:#f1f5f9;font-size:12px;cursor:pointer;min-width:120px;}
+
+    /* ── UPLOAD BANNER ── */
+    .upload-banner{background:#1e3a5f;border-bottom:1px solid #1a56db44;padding:10px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+    .upload-area{
+      display:flex;align-items:center;gap:10px;border:1.5px dashed #3b82f6;border-radius:8px;
+      padding:8px 16px;cursor:pointer;transition:all .2s;flex:1;min-width:260px;max-width:500px;
+    }
+    .upload-area:hover,.upload-area.drag-over{background:#1a56db22;border-color:#60a5fa;}
+    .upload-area .upload-icon{font-size:20px;flex-shrink:0;}
+    .upload-area .upload-text{font-size:12px;color:#93c5fd;}
+    .upload-area .upload-text strong{display:block;color:#e0f2fe;font-size:13px;}
+    .upload-area input[type=file]{position:absolute;opacity:0;width:0;height:0;}
+    .upload-status{font-size:12px;color:#94a3b8;display:flex;align-items:center;gap:8px;}
+    .upload-status.success{color:#6ee7b7;}
+    .upload-status.error{color:#fca5a5;}
+    .upload-status .dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0;}
+    .upload-hint{font-size:11px;color:#64748b;margin-left:auto;}
+    .btn-sample{
+      padding:5px 12px;border:1px solid #334155;border-radius:6px;background:#1e293b;
+      color:#94a3b8;font-size:11px;cursor:pointer;transition:all .2s;white-space:nowrap;
+    }
+    .btn-sample:hover{background:#334155;color:#f1f5f9;}
+
+    /* ── LAYOUT ── */
+    .dashboard{max-width:1440px;margin:0 auto;padding:18px var(--gap);}
+    .data-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;margin-left:8px;vertical-align:middle;}
+    .data-badge.live{background:#d1fae5;color:#065f46;}
+
+    /* ── KPI ROW ── */
+    .kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:var(--gap);margin-bottom:var(--gap);}
+    .kpi-card{background:var(--card);border-radius:var(--radius);padding:17px 19px;box-shadow:var(--shadow);border-top:3px solid transparent;}
+    .kpi-card.total{border-top-color:#6366f1;} .kpi-card.infa{border-top-color:var(--accent1);}
+    .kpi-card.infb{border-top-color:var(--accent2);} .kpi-card.otif{border-top-color:var(--green);}
+    .kpi-card.warn{border-top-color:var(--red);} .kpi-card.cust{border-top-color:#8b5cf6;}
+    .kpi-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;}
+    .kpi-value{font-size:25px;font-weight:800;line-height:1;}
+    .kpi-sub{font-size:11px;color:var(--muted);margin-top:5px;}
+
+    /* ── CHART ROWS ── */
+    .chart-row{display:grid;grid-template-columns:2fr 1fr;gap:var(--gap);margin-bottom:var(--gap);}
+    .chart-row2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--gap);margin-bottom:var(--gap);}
+    .chart-card{background:var(--card);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);}
+    .chart-card h3{font-size:12px;font-weight:700;margin-bottom:3px;}
+    .chart-card p.sub{font-size:10px;color:var(--muted);margin-bottom:12px;}
+    .chart-card canvas{max-height:250px;}
+    .chart-card.tall canvas{max-height:310px;}
+
+    /* ── OTIF PANEL ── */
+    .otif-row{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);margin-bottom:var(--gap);}
+    .otif-card{background:var(--card);border-radius:var(--radius);padding:20px 18px 16px;box-shadow:var(--shadow);border-left:4px solid #e5e7eb;display:flex;flex-direction:column;align-items:center;gap:0;}
+    .otif-card.status-good   {border-left-color:#0e9f6e;}
+    .otif-card.status-risk   {border-left-color:#f59e0b;}
+    .otif-card.status-crit   {border-left-color:#f05252;}
+    .otif-card.status-none   {border-left-color:#94a3b8;}
+    .otif-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px;align-self:flex-start;}
+    .otif-donut-wrap{position:relative;width:160px;height:160px;}
+    .otif-donut-wrap canvas{width:160px!important;height:160px!important;}
+    .otif-stats{display:flex;gap:0;width:100%;margin-top:14px;border-top:1px solid var(--border);padding-top:12px;}
+    .otif-stat{flex:1;text-align:center;padding:0 4px;}
+    .otif-stat:not(:last-child){border-right:1px solid var(--border);}
+    .otif-stat-val{font-size:18px;font-weight:800;line-height:1;}
+    .otif-stat-lbl{font-size:10px;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.4px;}
+    .otif-status-pill{font-size:10px;font-weight:700;padding:3px 10px;border-radius:12px;margin-top:10px;letter-spacing:.3px;}
+    .pill-good{background:#d1fae5;color:#065f46;}
+    .pill-risk{background:#fef3c7;color:#92400e;}
+    .pill-crit{background:#fee2e2;color:#991b1b;}
+    .pill-none{background:#f3f4f6;color:#6b7280;}
+
+    /* ── TABLE ── */
+    .table-card{background:var(--card);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);margin-bottom:var(--gap);overflow-x:auto;}
+    .table-card h3{font-size:12px;font-weight:700;margin-bottom:3px;}
+    .table-card p.sub{font-size:10px;color:var(--muted);margin-bottom:12px;}
+    table{width:100%;border-collapse:collapse;font-size:12px;}
+    thead th{padding:8px 11px;text-align:left;border-bottom:2px solid var(--border);font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;cursor:pointer;user-select:none;}
+    thead th:hover{color:var(--text);background:#f9fafb;}
+    tbody td{padding:8px 11px;border-bottom:1px solid #f3f4f6;white-space:nowrap;}
+    tbody tr:hover{background:#f9fafb;}
+    tbody tr:last-child td{border-bottom:none;}
+    .plant-chip{display:inline-block;padding:2px 7px;border-radius:12px;font-size:10px;font-weight:700;}
+    .chip-infa{background:#dbeafe;color:#1d4ed8;} .chip-infb{background:#fef3c7;color:#b45309;}
+    .otif-bar{display:flex;align-items:center;gap:5px;}
+    .bar-bg{flex:1;background:#f3f4f6;border-radius:4px;height:7px;min-width:50px;}
+    .bar-fill{height:7px;border-radius:4px;}
+    .inv-pill{display:inline-block;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:600;}
+    .inv-dom{background:#e0f2fe;color:#075985;} .inv-exp{background:#f0fdf4;color:#166534;}
+    .inv-sto{background:#faf5ff;color:#6b21a8;} .inv-ret{background:#fff1f2;color:#9f1239;}
+
+    /* ── LOADING OVERLAY ── */
+    #loadingOverlay{display:none;position:fixed;inset:0;background:rgba(13,27,42,.8);z-index:999;align-items:center;justify-content:center;flex-direction:column;gap:16px;}
+    #loadingOverlay.show{display:flex;}
+    .spinner{width:44px;height:44px;border:4px solid #334155;border-top-color:#3b82f6;border-radius:50%;animation:spin .8s linear infinite;}
+    @keyframes spin{to{transform:rotate(360deg);}}
+    .loading-text{color:#93c5fd;font-size:14px;}
+
+    footer{text-align:center;font-size:10px;color:var(--muted);padding:10px 0 18px;}
+    @media(max-width:900px){.chart-row,.chart-row2,.otif-row{grid-template-columns:1fr;}}
+    @media print{.upload-banner,.header-right{display:none;} body{background:#fff;}}
+  </style>
+</head>
+<body>
+
+<!-- LOADING OVERLAY -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-Text" id="loadingText">Parsing Excel file…</div>
+</div>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-left">
+    <h1>📊 Sales &amp; OTIF Dashboard — ULD Plants
+      <span class="data-badge" id="dataBadge">SAMPLE DATA</span>
+    </h1>
+    <p id="headerSub">INFA (UDL-Nashik) &nbsp;|&nbsp; INFB (UDL-Maneck Nagar) &nbsp;|&nbsp; April 2026 &nbsp;|&nbsp; 07-Apr to 25-Apr 2026</p>
+  </div>
+  <div class="header-right">
+    <div class="filter-group">
+      <label>Plant</label>
+      <select id="filterPlant" onchange="applyFilters()">
+        <option value="ALL">All Plants</option>
+        <option value="INFA">INFA — UDL Nashik</option>
+        <option value="INFB">INFB — Maneck Nagar</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Invoice Type</label>
+      <select id="filterInv" onchange="applyFilters()">
+        <option value="ALL">All Types</option>
+        <option value="Domestic Invoice">Domestic</option>
+        <option value="Export Invoice">Export</option>
+        <option value="STO Invoice(Proforma)">STO / Proforma</option>
+        <option value="Ret. Ord. Credit memo">Credit Memo</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Segment</label>
+      <select id="filterSeg" onchange="applyFilters()">
+        <option value="ALL">All Segments</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<!-- UPLOAD BANNER -->
+<div class="upload-banner">
+  <div class="upload-area" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <div class="upload-icon">📂</div>
+    <div class="upload-text">
+      <strong>Upload Daily Excel File</strong>
+      Drop file here or click to browse &nbsp;(.xlsx)
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" onchange="handleFileUpload(this.files[0])">
+  </div>
+  <div class="upload-status" id="uploadStatus">
+    <span class="dot"></span>
+    <span>Using embedded sample data (Apr 2026)</span>
+  </div>
+  <button class="btn-sample" onclick="loadSampleData()" title="Reload built-in sample data">↺ Reset to Sample</button>
+  <div class="upload-hint">Expected sheet: <strong style="color:#94a3b8">Sales Register Data</strong></div>
+</div>
+
+<div class="dashboard">
+
+  <!-- KPIs -->
+  <div class="kpi-row">
+    <div class="kpi-card total"><div class="kpi-label">Total Sales Value</div><div class="kpi-value" id="kpiTotalSales">—</div><div class="kpi-sub">₹ Lacs</div></div>
+    <div class="kpi-card infa"><div class="kpi-label">INFA — UDL Nashik</div><div class="kpi-value" id="kpiINFA">—</div><div class="kpi-sub" id="kpiINFApct">—</div></div>
+    <div class="kpi-card infb"><div class="kpi-label">INFB — Maneck Nagar</div><div class="kpi-value" id="kpiINFB">—</div><div class="kpi-sub" id="kpiINFBpct">—</div></div>
+    <div class="kpi-card otif"><div class="kpi-label">Overall OTIF %</div><div class="kpi-value" id="kpiOTIF">—</div><div class="kpi-sub" id="kpiOTIFsub">—</div></div>
+    <div class="kpi-card warn"><div class="kpi-label">OTIF Failures</div><div class="kpi-value" id="kpiFailures">—</div><div class="kpi-sub" id="kpiFailSub">—</div></div>
+    <div class="kpi-card cust"><div class="kpi-label">Customers Billed</div><div class="kpi-value" id="kpiCust">—</div><div class="kpi-sub" id="kpiCustSub">—</div></div>
+  </div>
+
+  <!-- DAILY TREND + SEGMENT -->
+  <div class="chart-row">
+    <div class="chart-card tall">
+      <h3>Daily Sales Trend — INFA vs INFB (₹ Lacs)</h3>
+      <p class="sub">Stacked bar with cumulative line</p>
+      <canvas id="chartDaily"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Sales by Segment</h3>
+      <p class="sub">₹ Lacs contribution</p>
+      <canvas id="chartSegment"></canvas>
+    </div>
+  </div>
+
+  <!-- OTIF PANEL -->
+  <div class="otif-row">
+    <div class="otif-card status-none" id="otifCardINFA">
+      <div class="otif-title">INFA — UDL Nashik</div>
+      <div class="otif-donut-wrap"><canvas id="gaugeINFA"></canvas></div>
+      <div class="otif-stats">
+        <div class="otif-stat"><div class="otif-stat-val" id="otifINFAontime" style="color:var(--green)">—</div><div class="otif-stat-lbl">On-Time</div></div>
+        <div class="otif-stat"><div class="otif-stat-val" id="otifINFAfail" style="color:var(--red)">—</div><div class="otif-stat-lbl">Failure</div></div>
+        <div class="otif-stat"><div class="otif-stat-val" id="otifINFAtotal" style="color:var(--muted)">—</div><div class="otif-stat-lbl">Total</div></div>
+      </div>
+      <div class="otif-status-pill pill-none" id="otifINFApill">—</div>
+    </div>
+    <div class="otif-card status-none" id="otifCardINFB">
+      <div class="otif-title">INFB — Maneck Nagar</div>
+      <div class="otif-donut-wrap"><canvas id="gaugeINFB"></canvas></div>
+      <div class="otif-stats">
+        <div class="otif-stat"><div class="otif-stat-val" id="otifINFBontime" style="color:var(--green)">—</div><div class="otif-stat-lbl">On-Time</div></div>
+        <div class="otif-stat"><div class="otif-stat-val" id="otifINFBfail" style="color:var(--red)">—</div><div class="otif-stat-lbl">Failure</div></div>
+        <div class="otif-stat"><div class="otif-stat-val" id="otifINFBtotal" style="color:var(--muted)">—</div><div class="otif-stat-lbl">Total</div></div>
+      </div>
+      <div class="otif-status-pill pill-none" id="otifINFBpill">—</div>
+    </div>
+    <div class="otif-card status-none" id="otifCardCombined">
+      <div class="otif-title">Combined — INFA + INFB</div>
+      <div class="otif-donut-wrap"><canvas id="gaugeCombined"></canvas></div>
+      <div class="otif-stats">
+        <div class="otif-stat"><div class="otif-stat-val" id="otifCombOntime" style="color:var(--green)">—</div><div class="otif-stat-lbl">On-Time</div></div>
+        <div class="otif-stat"><div class="otif-stat-val" id="otifCombFail" style="color:var(--red)">—</div><div class="otif-stat-lbl">Failure</div></div>
+        <div class="otif-stat"><div class="otif-stat-val" id="otifCombTotal" style="color:var(--muted)">—</div><div class="otif-stat-lbl">Total</div></div>
+      </div>
+      <div class="otif-status-pill pill-none" id="otifCombPill">—</div>
+    </div>
+  </div>
+
+  <!-- INVOICE TYPE + PROD/NPD + SCH/PO -->
+  <div class="chart-row2">
+    <div class="chart-card">
+      <h3>Sales by Invoice Type</h3><p class="sub">₹ Lacs by category</p>
+      <canvas id="chartInvType"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Product Type — Prod vs NPD</h3><p class="sub">₹ Lacs by plant</p>
+      <canvas id="chartProdNPD"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Order Type — SCH / PO / IU</h3><p class="sub">₹ Lacs by plant</p>
+      <canvas id="chartSchPO"></canvas>
+    </div>
+  </div>
+
+  <!-- CUSTOMER TABLE -->
+  <div class="table-card">
+    <h3>Customer-wise Sales &amp; OTIF Detail</h3>
+    <p class="sub">Click column headers to sort &nbsp;|&nbsp; All values in ₹ Lacs</p>
+    <div id="customerTable"></div>
+  </div>
+
+</div>
+<footer id="footerText">ULD Plants INFA &amp; INFB &nbsp;|&nbsp; Sales &amp; OTIF Dashboard &nbsp;|&nbsp; Powered by Sales Register Data</footer>
+
+<script>
+/* ════════════════════════════════════════════════════════════
+   SAMPLE DATA (embedded — April 2026, 07-Apr to 25-Apr)
+   ════════════════════════════════════════════════════════════ */
+const SAMPLE_RAW = [
+  ["INFA","ENDRESS+HAUSER FLOWTEC (INDIA) PVT LTD","General Engineering","Domestic Invoice",83.08,3304,28,0,"Produ","SCH"],
+  ["INFA","TML COMMERCIAL VEHICLES LIMITED","Automotive","Domestic Invoice",142.03,14920,46,0,"Produ","SCH"],
+  ["INFA","FORCE MOTORS LIMITED","Automotive","Domestic Invoice",9.01,660,0,0,"Produ","SCH"],
+  ["INFA","SPIRAX SARCO INC","General Engineering","Export Invoice",8.41,1104,0,2,"Produ","PO"],
+  ["INFA","Fristam Pumps (India) Pvt Ltd","General Engineering","Domestic Invoice",7.13,151,0,1,"Produ","PO"],
+  ["INFA","ALFA LAVAL (INDIA) LIMITED","General Engineering","Domestic Invoice",5.94,308,2,0,"Produ","PO"],
+  ["INFA","SIGNODE INDIA LIMITED","General Engineering","Domestic Invoice",5.48,2423,3,8,"Produ","PO"],
+  ["INFA","MULTITECH AUTO PVT LTD","Automotive","Domestic Invoice",4.05,1057,1,0,"Produ","PO"],
+  ["INFA","MICRO SUPREME AUTO INDUSTRIES PVT LTD","General Engineering","Domestic Invoice",4.04,11718,4,4,"Produ","SCH"],
+  ["INFA","KOHLER POWER INDIA PVT LTD","General Engineering","Domestic Invoice",3.16,1597,0,0,"Produ","PO"],
+  ["INFA","BAJAJ AUTO LIMITED","Automotive","Domestic Invoice",2.45,2500,3,0,"Produ","SCH"],
+  ["INFA","NR INDUSTRIES (INFA)","Automotive","Domestic Invoice",2.31,613,2,0,"Produ","PO"],
+  ["INFA","INOXPA INDIA PVT LTD EOU","General Engineering","Domestic Invoice",2.17,1169,0,1,"Produ","PO"],
+  ["INFA","Other INFA Customers","General Engineering","Domestic Invoice",7.83,1730,13,6,"Produ","PO"],
+  ["INFA","INFA STO","Metals & Mining","STO Invoice(Proforma)",0.07,20,0,0,"Produ","IU"],
+  ["INFA","INFA - Credit Memo","General Engineering","Ret. Ord. Credit memo",-1.10,0,0,0,"Produ","PO"],
+  ["INFA","NPD Customers (INFA)","Aerospace (Civil)","Domestic Invoice",19.22,2600,2,0,"NPD","PO"],
+  ["INFB","UNI DERITEND LIMITED UDL-NASHIK","Metals & Mining","STO Invoice(Proforma)",73.35,77532,0,21,"Produ","IU"],
+  ["INFB","SCHNEIDER ELECTRIC INDIA PVT LTD","Power","Domestic Invoice",18.61,9850,2,0,"Produ","SCH"],
+  ["INFB","NR INDUSTRIES (INFB)","Automotive","Domestic Invoice",6.07,2800,1,0,"Produ","PO"],
+  ["INFB","BEST INTERNATIONAL PVT LTD","Automotive","Domestic Invoice",4.16,1020,0,0,"Produ","PO"],
+  ["INFB","SML MAHINDRA LIMITED","Automotive","Domestic Invoice",2.09,700,0,0,"Produ","SCH"],
+  ["INFB","TML COMMERCIAL VEHICLES (INFB)","Automotive","Domestic Invoice",1.79,400,3,0,"Produ","SCH"],
+  ["INFB","SANDEEP METALCRAFT PVT LTD","General Engineering","Domestic Invoice",1.28,800,2,0,"Produ","PO"],
+  ["INFB","Telecom Customer (INFB)","Telecommunications","Domestic Invoice",1.61,600,0,1,"Produ","PO"],
+];
+
+const SAMPLE_DAYS = [
+  {d:"07-Apr",infa:0.945,infb:0.000},{d:"08-Apr",infa:4.898,infb:0.299},
+  {d:"09-Apr",infa:1.612,infb:5.356},{d:"10-Apr",infa:4.742,infb:0.000},
+  {d:"13-Apr",infa:25.907,infb:6.758},{d:"14-Apr",infa:18.903,infb:0.000},
+  {d:"15-Apr",infa:0.000,infb:1.814},{d:"16-Apr",infa:30.131,infb:7.374},
+  {d:"17-Apr",infa:22.466,infb:11.085},{d:"18-Apr",infa:1.121,infb:0.000},
+  {d:"19-Apr",infa:30.904,infb:0.000},{d:"20-Apr",infa:23.147,infb:9.960},
+  {d:"21-Apr",infa:22.298,infb:6.952},{d:"22-Apr",infa:15.150,infb:11.876},
+  {d:"23-Apr",infa:35.342,infb:18.637},{d:"24-Apr",infa:49.709,infb:2.888},
+  {d:"25-Apr",infa:0.727,infb:24.358},
+];
+
+/* ════════════════ LIVE DATA STORE ═══════════════════ */
+let RAW  = [...SAMPLE_RAW];
+let DAYS = [...SAMPLE_DAYS];
+let isLiveData = false;
+let dataLabel  = "Sample Data — Apr 2026";
+
+/* ════════════════ FILE UPLOAD ═══════════════════════ */
+
+// Drag & drop wiring
+const dropZone = document.getElementById("dropZone");
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropZone.classList.remove("drag-over");
+  const f = e.dataTransfer.files[0];
+  if (f) handleFileUpload(f);
+});
+
+function handleFileUpload(file) {
+  if (!file) return;
+  if (!file.name.match(/\.xlsx?$/i)) {
+    setUploadStatus("error", "❌ Please upload a valid .xlsx file");
+    return;
+  }
+  showLoading("Reading " + file.name + "…");
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      setLoadingText("Parsing sheets…");
+      const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
+
+      // Find the Sales Register Data sheet (case-insensitive)
+      const sheetName = wb.SheetNames.find(n => n.toLowerCase().includes("sales register")) || wb.SheetNames[0];
+      if (!sheetName) throw new Error("Could not find 'Sales Register Data' sheet.");
+
+      setLoadingText("Extracting records…");
+      const ws   = wb.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+      if (rows.length < 2) throw new Error("Sheet appears to be empty.");
+
+      // Locate header row (find row with 'NWG Location Code')
+      let headerIdx = -1;
+      for (let i = 0; i < Math.min(rows.length, 10); i++) {
+        if (rows[i].some(c => String(c).trim() === "NWG Location Code")) {
+          headerIdx = i; break;
+        }
+      }
+      if (headerIdx < 0) throw new Error("Could not find header row with 'NWG Location Code'.");
+
+      const headers = rows[headerIdx].map(c => String(c).trim());
+      const ci = name => headers.indexOf(name); // column index helper
+
+      // Required columns
+      const COL = {
+        plant:    ci("NWG Location Code"),
+        customer: ci("Sold-To-Party"),
+        segment:  ci("Segment Description"),
+        invType:  ci("Invoice description"),
+        salesL:   ci("Sales Value in Lacs"),
+        qty:      ci("Quantity"),
+        onTime:   ci("UPD On Time"),
+        fail:     ci("UPD Failure"),
+        prodNPD:  ci("Prod/NPD"),
+        schPO:    ci("Sch/PO"),
+        billDate: ci("Billing Date"),
+      };
+      const missing = Object.entries(COL).filter(([k,v])=>v<0).map(([k])=>k);
+      if (missing.length) throw new Error("Missing columns: " + missing.join(", "));
+
+      setLoadingText("Aggregating data…");
+      const dataRows = rows.slice(headerIdx + 1).filter(r => {
+        const plant = String(r[COL.plant] || "").trim();
+        return plant === "INFA" || plant === "INFB";
+      });
+      if (!dataRows.length) throw new Error("No INFA/INFB rows found. Check the Plant column.");
+
+      // Build RAW aggregated by plant+customer+segment+invType+prodNPD+schPO
+      const aggMap = {};
+      const dayMap = {};
+      let minDate = null, maxDate = null;
+
+      dataRows.forEach(r => {
+        const plant    = String(r[COL.plant]    || "").trim();
+        const customer = String(r[COL.customer] || "—").trim();
+        const segment  = String(r[COL.segment]  || "Other").trim();
+        const invType  = String(r[COL.invType]  || "Other").trim();
+        const salesL   = parseFloat(r[COL.salesL])  || 0;
+        const qty      = parseInt(r[COL.qty])        || 0;
+        const onTime   = parseInt(r[COL.onTime])     || 0;
+        const fail     = parseInt(r[COL.fail])       || 0;
+        const prodNPD  = String(r[COL.prodNPD] || "Produ").trim();
+        const schPO    = String(r[COL.schPO]   || "PO").trim();
+
+        const key = [plant, customer, segment, invType, prodNPD, schPO].join("||");
+        if (!aggMap[key]) aggMap[key] = [plant, customer, segment, intType, 0, 0, 0, 0, prodNPD, schPO];
+        aggMap[key][4] += salesL;
+        aggMap[key][5] += qty;
+        aggMap[key][6] += onTime;
+        aggMap[key][7] += fail;
+
+        // Daily
+        let bd = r[COL.billDate];
+        let dt = null;
+        if (bd instanceof Date) dt = bd;
+        else if (typeof bd === "number") dt = XLSX.SSF.parse_date_code(bd);
+        else if (typeof bd === "string" && bd.trim()) dt = new Date(bd);
+
+        if (dt && !isNaN(new Date(dt).getTime())) {
+          const d = new Date(dt);
+          const dk = d.toLocaleDateString("en-GB",{day:"2-digit",month:"short"}).replace(" ","-");
+          if (!dayMap[dk]) dayMap[dk] = { d: dk, infa: 0, infb: 0, ts: d.getTime() };
+          if (plant === "INFA") dayMap[dk].infa += salesL;
+          else                  dayMap[dk].infb += salesL;
+          if (!minDate || d < minDate) minDate = d;
+          if (!maxDate || d > maxDate) maxDate = d;
+        }
+      });
+
+      RAW  = Object.values(aggMap).map(r => { r[4]=+r[4].toFixed(4); return r; });
+      DAYS = Object.values(dayMap)
+        .sort((a,b) => a.ts - b.ts)
+        .map(d => ({ d: d.d, infa: +d.infa.toFixed(3), infb: +d.infb.toFixed(3) }));
+
+      isLiveData = true;
+      const fmtDate = d => d ? d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}) : "—";
+      dataLabel = `Live — ${file.name} (${fmtDate(minDate)} to ${fmtDate(maxDate)})`;
+
+      // Update header
+      const badge = document.getElementById("dataBadge");
+      badge.textContent = "LIVE DATA";
+      badge.className   = "data-badge live";
+      document.getElementById("headerSub").textContent =
+        `INFA (UDL-Nashik) | INFB (UDL-Maneck Nagar) | ${fmtDate(minDate)} – ${fmtDate(maxDate)} | ${dataRows.length.toLocaleString()} rows loaded`;
+      document.getElementById("footerText").textContent =
+        `ULD Plants INFA & INFB | Sales & OTIF Dashboard | Source: ${file.name} | Generated: ${new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}`;
+
+      // Rebuild segment filter options
+      rebuildSegmentFilter();
+
+      setUploadStatus("success", `✅ Loaded ${file.name} — ${dataRows.length.toLocaleString()} rows, ${RAW.length} aggregated records`);
+      hideLoading();
+      applyFilters();
+
+    } catch(err) {
+      hideLoading();
+      setUploadStatus("error", "❌ " + err.message);
+      console.error(err);
+    }
+  };
+  reader.onerror = () => { hideLoading(); setUploadStatus("error", "❌ Failed to read file."); };
+  reader.readAsArrayBuffer(file);
+}
+
+function loadSampleData() {
+  RAW  = [...SAMPLE_RAW];
+  DAYS = [...SAMPLE_DAYS];
+  isLiveData = false;
+  dataLabel  = "Sample Data — Apr 2026";
+  document.getElementById("dataBadge").textContent = "SAMPLE DATA";
+  document.getElementById("dataBadge").className   = "data-badge";
+  document.getElementById("headerSub").textContent = "INFA (UDL-Nashik) | INFB (UDL-Maneck Nagar) | April 2026 | 07-Apr to 25-Apr 2026";
+  document.getElementById("footerText").textContent = "ULD Plants INFA & INFB | Sales & OTIF Dashboard | Powered by Sales Register Data";
+  setUploadStatus("neutral", "Using embedded sample data (Apr 2026)");
+  rebuildSegmentFilter();
+  applyFilters();
+}
+
+function setUploadStatus(type, msg) {
+  const el = document.getElementById("uploadStatus");
+  el.className = "upload-status " + (type === "neutral" ? "" : type);
+  el.innerHTML = `<span class="dot"></span><span>${msg}</span>`;
+}
+function showLoading(msg) { document.getElementById("loadingOverlay").classList.add("show"); setLoadingText(msg); }
+function hideLoading()    { document.getElementById("loadingOverlay").classList.remove("show"); }
+function setLoadingText(t){ document.getElementById("loadingText").textContent = t; }
+
+/* ════════════════ FILTERS ═══════════════════════════ */
+function rebuildSegmentFilter() {
+  const segs = [...new Set(RAW.map(r => r[2]))].sort();
+  const sel  = document.getElementById("filterSeg");
+  sel.innerHTML = `<option value="ALL">All Segments</option>`;
+  segs.forEach(s => { const o = document.createElement("option"); o.value = o.textContent = s; sel.appendChild(o); });
+}
+
+let filtered = [...RAW];
+function applyFilters() {
+  const plant = document.getElementById("filterPlant").value;
+  const inv   = document.getElementById("filterInv").value;
+  const seg   = document.getElementById("filterSeg").value;
+  filtered = RAW.filter(r =>
+    (plant === "ALL" || r[0] === plant) &&
+    (inv   === "ALL" || r[3] === inv)   &&
+    (seg   === "ALL" || r[2] === seg)
+  );
+  renderAll();
+}
+
+/* ════════════════ KPIs ═══════════════════════════ */
+function renderKPIs() {
+  const total  = sum(filtered, 4);
+  const infa   = sumWhere(filtered, 4, r => r[0]==="INFA");
+  const infb   = sumWhere(filtered, 4, r => r[0]==="INFB");
+  const onTime = sum(filtered, 6);
+  const fail   = sum(filtered, 7);
+  const tot2   = onTime + fail;
+  const otifPct = tot2 > 0 ? (onTime/tot2*100).toFixed(1) : "N/A";
+  const custs  = new Set(filtered.map(r => r[1])).size;
+
+  setText("kpiTotalSales", fmt(total));
+  setText("kpiINFA",       fmt(infa));
+  setText("kpiINFApct",    `${total>0?(infa/total*100).toFixed(1):0}% of total`);
+  setText("kpiINFB",       fmt(infb));
+  setText("kpiINFBpct",    `${total>0?(infb/total*100).toFixed(1):0}% of total`);
+  setText("kpiOTIF",       tot2>0 ? otifPct+"%" : "—");
+  setText("kpiOTIFsub",    `${onTime} on-time / ${tot2} deliveries`);
+  setText("kpiFailures",   fail);
+  setText("kpiFailSub",    `${tot2>0?(fail/tot2*100).toFixed(1):0}% failure rate`);
+  setText("kpiCust",       custs);
+  setText("kpiCustSub",    "Distinct sold-to parties");
+}
+
+/* ════════════════ CHARTS ═══════════════════════════ */
+const CHART_COLORS = {
+  INFA:"#1a56db", INFB:"#e3a008",
+  seg:["#6366f1","#0ea5e9","#10b981","#f59e0b","#ef4444","#8b5cf6","#06b6d4","#f97316"],
+  inv:["#3b82f6","#8b5cf6","#10b981","#f43f5e"]
+};
+let charts = {};
+
+function buildDailyChart() {
+  const plant = document.getElementById("filterPlant").value;
+  const infaData = DAYS.map(d => d.infa);
+  const infbData = DAYS.map(d => d.infb);
+  const labels   = DAYS.map(d => d.d);
+
+  let cumSum = 0;
+  const cumData = DAYS.map(d => {
+    cumSum += (plant==="INFA" ? d.infa : plant==="INFB" ? d.infb : d.infa+d.infb);
+    return +cumSum.toFixed(2);
+  });
+
+  const datasets = [];
+  if (plant !== "INFB") datasets.push({label:"INFA",type:"bar",data:infaData,backgroundColor:"#1a56dbCC",borderColor:"#1a56db",borderWidth:1,borderRadius:3,stack:"s"});
+  if (plant !== "INFA") datasets.push({label:"INFB",type:"bar",data:infbData,backgroundColor:"#e3a008CC",borderColor:"#e3a008",borderWidth:1,borderRadius:3,stack:"s"});
+  datasets.push({label:"Cumulative",type:"line",data:cumData,borderColor:"#ef4444",borderWidth:2,pointRadius:3,pointHoverRadius:5,backgroundColor:"transparent",tension:.3,yAxisID:"y2"});
+
+  if (charts.daily) charts.daily.destroy();
+  charts.daily = new Chart(document.getElementById("chartDaily"), {
+    data:{labels,datasets},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},
+      plugins:{legend:{position:"top",labels:{usePointStyle:true,padding:14,font:{size:11}}},
+        tooltip:{callbacks:{label:c=>`${c.dataset.label}: ₹${c.parsed.y?.toFixed(2)}L`}}},
+      scales:{
+        x:{grid:{display:false},ticks:{font:{size:10}}},
+        y:{beginAtZero:true,ticks:{callback:v=>`₹${v}L`,font:{size:10}},grid:{color:"#f3f4f6"}},
+        y2:{beginAtZero:true,position:"right",ticks:{callback:v=>`₹${v}L`,font:{size:10}},grid:{display:false}}
+      }
+    }
+  });
+}
+
+function buildSegmentChart() {
+  const segs = {};
+  filtered.forEach(r => { if(r[4]>0) segs[r[2]] = (segs[r[2]]||0) + r[4]; });
+  const labels = Object.keys(segs);
+  const data   = labels.map(l => +segs[l].toFixed(2));
+  if (charts.seg) charts.seg.destroy();
+  charts.seg = new Chart(document.getElementById("chartSegment"), {
+    type:"doughnut",
+    data:{labels,datasets:[{data,backgroundColor:CHART_COLORS.seg.map(c=>c+"CC"),borderColor:"#fff",borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:"55%",
+      plugins:{legend:{position:"bottom",labels:{usePointStyle:true,padding:8,font:{size:10}}},
+        tooltip:{callbacks:{label:c=>{const t=data.reduce((a,b)=>a+b,0);return `₹${c.parsed.toFixed(2)}L (${(c.parsed/t*100).toFixed(1)}%)`;}}}
+      }
+    }
+  });
+}
+
+/* Center-text plugin for OTIF doughnuts */
+const otifCenterPlugin = {
+  id:"otifCenter",
+  beforeDraw(chart) {
+    const {ctx, chartArea:{top,right,bottom,left}} = chart;
+    const cx=(left+right)/2, cy=(top+bottom)/2;
+    const txt = chart.config.options.plugins.otifCenter?.text || "";
+    const sub = chart.config.options.plugins.otifCenter?.sub  || "";
+    const col = chart.config.options.plugins.otifCenter?.color|| "#111827";
+    ctx.save();
+    // Main % value
+    ctx.font = "bold 28px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = col;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(txt, cx, cy - 8);
+    // Sub label
+    ctx.font = "500 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#9ca3af";
+    ctx.fillText(sub, cx, cy + 18);
+    ctx.restore();
+  }
+};
+Chart.register(otifCenterPlugin);
+
+function buildGauges() {
+  const iOT=sumWhere(filtered,6,r=>r[0]==="INFA"), iFl=sumWhere(filtered,7,r=>r[0]==="INFA");
+  const bOT=sumWhere(filtered,6,r=>r[0]==="INFB"), bFl=sumWhere(filtered,7,r=>r[0]==="INFB");
+  buildGauge("gaugeINFA",  "otifCardINFA",     "otifINFAontime","otifINFAfail","otifINFAtotal","otifINFApill",  iOT,iFl,"#1a56db");
+  buildGauge("gaugeINFB",  "otifCardINFB",     "otifINFBontime","otifINFBfail","otifINFBtotal","otifINFBpill",  bOT,bFl,"#e3a008");
+  buildGauge("gaugeCombined","otifCardCombined","otifCombOntime","otifCombFail","otifCombTotal","otifCombPill",  iOT+bOT,iFl+bFl,"#6366f1");
+}
+
+function buildGauge(cid, cardId, ontimeId, failId, totalId, pillId, onTime, fail, accentColor) {
+  const total = onTime + fail;
+  const pct   = total > 0 ? onTime / total : null;
+  const pctNum= pct !== null ? +(pct*100).toFixed(1) : null;
+  const label = pctNum !== null ? pctNum + "%" : "N/A";
+
+  // Status thresholds
+  const statusColor = pctNum===null ? "#94a3b8" : pctNum>=85 ? "#0e9f6e" : pctNum>=70 ? "#f59e0b" : "#f05252";
+  const statusClass = pctNum===null ? "status-none" : pctNum>=85 ? "status-good" : pctNum>=70 ? "status-risk" : "status-crit";
+  const pillClass   = pctNum===null ? "pill-none"   : pctNum>=85 ? "pill-good"   : pctNum>=70 ? "pill-risk"   : "pill-crit";
+  const pillText    = pctNum===null ? "No Data" : pctNum>=85 ? "✓ On Track" : pctNum>=70 ? "⚠ At Risk" : "✕ Critical";
+
+  // Update card border
+  const card = document.getElementById(cardId);
+  card.className = `otif-card ${statusClass}`;
+
+  // Update stat cells
+  setText(ontimeId, onTime);
+  setText(failId,   fail);
+  setText(totalId,  total);
+
+  // Update status pill
+  const pill = document.getElementById(pillId);
+  pill.className   = `otif-status-pill ${pillClass}`;
+  pill.textContent = pillText;
+
+  // Donut data: on-time slice, fail slice, empty placeholder
+  const hasData = total > 0;
+  const donutData = hasData
+    ? [onTime, fail]
+    : [1];
+  const donutColors = hasData
+    ? [statusColor + "E0", "#f3e0e0"]
+    : ["#e5e7eb"];
+
+  if (charts[cid]) charts[cid].destroy();
+  charts[cid] = new Chart(document.getElementById(cid), {
+    type:"doughnut",
+    data:{
+      labels: hasData ? ["On-Time","Failure"] : ["No Data"],
+      datasets:[{
+        data: donutData,
+        backgroundColor: donutColors,
+        borderColor:["#fff","#fff"],
+        borderWidth: 3,
+        hoverOffset: 4
+      }]
+    },
+    options:{
+      responsive: false,
+      cutout: "72%",
+      plugins:{
+        legend:{ display:false },
+        tooltip:{
+          enabled: hasData,
+          callbacks:{ label: c => {
+            const t = donutData.reduce((a,b)=>a+b,0);
+            return `${c.label}: ${c.raw} (${(c.raw/t*100).toFixed(1)}%)`;
+          }}
+        },
+        otifCenter:{
+          text: label,
+          sub:  hasData ? `${onTime} / ${total}` : "",
+          color: statusColor
+        }
+      }
+    }
+  });
+}
+
+function buildInvChart() {
+  const inv={};
+  filtered.forEach(r=>{ inv[r[3]]=(inv[r[3]]||0)+r[4]; });
+  const order=["Domestic Invoice","STO Invoice(Proforma)","Export Invoice","Ret. Ord. Credit memo"];
+  const all=Object.keys(inv).sort((a,b)=>(inv[b]||0)-(inv[a]||0));
+  const labels=[...new Set([...order.filter(k=>inv[k]!==undefined),...all])];
+  const data=labels.map(l=> +inv[l].toFixed(2));
+  const colorMap={"Domestic Invoice":"#3b82f6CC","STO Invoice(Proforma)":"#8b5cf6CC","Export Invoice":"#10b981CC","Ret. Ord. Credit memo":"#f43f5eCC"};
+  const shortLabel=l=>l.replace(" Invoice","").replace("(Proforma)","(Proto)").replace("Ret. Ord. ","Return ");
+  if(charts.inv) charts.inv.destroy();
+  charts.inv=new Chart(document.getElementById("chartInvType"),{
+    type:"bar",
+    data:{labels:labels.map(shortLabel),datasets:[{data,backgroundColor:labels.map(l=>colorMap[l]||"#94a3b8CC"),borderWidth:1,borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`₹${c.parsed.y.toFixed(2)}L`}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10}}},y:{beginAtZero:true,ticks:{callback:v=>`₹${v}L`,font:{size:10}}}}
+    }
+  });
+}
+
+function buildProdNPDChart() {
+  const data={};
+  filtered.forEach(r=>{ if(!data[r[8]])data[r[8]]={INFA:0,INFB:0}; data[r[8]][r[0]]=(data[r[8]][r[0]]||0)+r[4]; });
+  const types=[...new Set(filtered.map(r=>r[8]))];
+  const clrs=["#1a56dbCC","#6366f1CC","#0ea5e9CC","#10b981CC"];
+  const datasets=types.map((t,i)=>({
+    label:t==="Produ"?"Production":t,
+    data:["INFA","INFB"].map(p=> +(data[t]?.[p]||0).toFixed(2)),
+    backgroundColor:clrs[i%clrs.length],borderRadius:4
+  }));
+  if(charts.prod) charts.prod.destroy();
+  charts.prod=new Chart(document.getElementById("chartProdNPD"),{
+    type:"bar",data:{labels:["INFA","INFB"],datasets},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:"top",labels:{usePointStyle:true,font:{size:10}}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ₹${c.parsed.y.toFixed(2)}L`}}},
+      scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:v=>`₹${v}L`,font:{size:10}}}}
+    }
+  });
+}
+
+function buildSchPOChart() {
+  const map={};
+  filtered.forEach(r=>{ if(!map[r[9]])map[r[9]]={INFA:0,INFB:0}; map[r[9]][r[0]]=(map[r[9]][r[0]]||0)+r[4]; });
+  const types=[...new Set(filtered.map(r=>r[9]))].sort();
+  const clrs=["#0ea5e9CC","#10b981CC","#f59e0bCC","#f43f5eCC"];
+  const datasets=types.map((t,i)=>({
+    label:t,data:["INFA","INFB"].map(p=>+((map[t]?.[p])||0).toFixed(2)),
+    backgroundColor:clrs[i%clrs.length],borderRadius:4
+  }));
+  if(charts.sch) charts.sch.destroy();
+  charts.sch=new Chart(document.getElementById("chartSchPO"),{
+    type:"bar",data:{labels:["INFA","INFB"],datasets},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:"top",labels:{usePointStyle:true,font:{size:10}}},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ₹${c.parsed.y.toFixed(2)}L`}}},
+      scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:{callback:v=>`₹${v}L`,font:{size:10}}}}
+    }
+  });
+}
+
+/* ════════════════ TABLE ═══════════════════════════ */
+let sortState = {col:4, dir:-1};
+function renderTable() {
+  const agg={};
+  filtered.forEach(r=>{
+    const k=`${r[0]}||${r[1]}||${r[2]}||${r[3]}`;
+    if(!agg[k]) agg[k]={plant:r[0],customer:r[1],segment:r[2],invType:r[3],sales:0,qty:0,onTime:0,fail:0};
+    agg[k].sales+=r[4]; agg[k].qty+=r[5]; agg[k].onTime+=r[6]; agg[k].fail+=r[7];
+  });
+  let rows=Object.values(agg).map(r=>({...r,sales:+r.sales.toFixed(2),otif:r.onTime+r.fail>0?+(r.onTime/(r.onTime+r.fail)*100).toFixed(1):null}));
+  const cols=["plant","customer","segment","invType","sales","qty","otif","onTime","fail"];
+  rows.sort((a,b)=>{
+    const k=cols[sortState.col],av=a[k],bv=b[k];
+    if(av===null&&bv===null)return 0; if(av===null)return 1; if(bv===null)return -1;
+    return av<bv?sortState.dir:-1*sortState.dir;
+  });
+  const invClass={"Domestic Invoice":"inv-dom","Export Invoice":"inv-exp","STO Invoice(Proforma)":"inv-sto","Ret. Ord. Credit memo":"inv-ret"};
+  const invLabel={"Domestic Invoice":"DOM","Export Invoice":"EXP","STO Invoice(Proforma)":"STO","Ret. Ord. Credit memo":"CR"};
+  const hdrs=[{l:"Plant",w:"75px"},{l:"Customer"},{l:"Segment"},{l:"Type",w:"55px"},{l:"Sales ₹L",a:"right"},{l:"Qty",a:"right"},{l:"OTIF %"},{l:"On-Time",a:"right"},{l:"Failure",a:"right"}];
+  let html=`<table><thead><tr>`;
+  hdrs.forEach((h,i)=>{
+    const arr=sortState.col===i?(sortState.dir===1?" ▲":" ▼"):"";
+    html+=`<th onclick="sortBy(${i})" style="${h.w?'width:'+h.w+';':''}${h.a?'text-align:'+h.a+';':''}">${h.l}${arr}</th>`;
+  });
+  html+=`</tr></thead><tbody>`;
+  rows.forEach(r=>{
+    const c=r.otif!==null?r.otif>=85?"#0e9f6e":r.otif>=70?"#f59e0b":"#f05252":"#94a3b8";
+    const bw=r.otif!==null?Math.abs(r.otif):0;
+    const tot=r.onTime+r.fail;
+    html+=`<tr>
+      <td><span class="plant-chip ${r.plant==="INFA"?"chip-infa":"chip-infb"}">${r.plant}</span></td>
+      <td style="max-width:230px;overflow:hidden;text-overflow:ellipsis;">${r.customer}</td>
+      <td style="color:var(--muted);font-size:11px">${r.segment}</td>
+      <td><span class="inv-pill ${invClass[r.invType]||'inv-dom'}">${invLabel[r.invType]||r.invType}</span></td>
+      <td style="text-align:right;font-weight:700;color:${r.sales>=0?"var(--text)":"#f05252"}">₹${r.sales.toFixed(2)}</td>
+      <td style="text-align:right">${r.qty.toLocaleString()}</td>
+      <td style="min-width:100px">${tot>0?`<div class="otif-bar"><span style="font-weight:700;color:${c};min-width:42px">${r.otif}%</span><div class="bar-bg"><div class="bar-fill" style="width:${bw}%;background:${c}"></div></div></div>`:'<span style="color:var(--muted)">—</span>'}</td>
+      <td style="text-align:right;color:var(--green)">${r.onTime}</td>
+      <td style="text-align:right;color:${r.fail>0?"var(--red)":"var(--muted)"}">${r.fail}</td>
+    </tr>`;
+  });
+  html+=`</tbody></table>`;
+  document.getElementById("customerTable").innerHTML=html;
+}
+function sortBy(i){ if(sortState.col===i)sortState.dir*=-1; else{sortState.col=i;sortState.dir=-1;} renderTable(); }
+
+/* ════════════════ HELPERS ═════════════════════════ */
+function sum(arr,idx)         {return arr.reduce((s,r)=>s+(r[idx]||0),0);}
+function sumWhere(arr,idx,fn) {return arr.filter(fn).reduce((s,r)=>s+(r[idx]||0),0);}
+function fmt(v) {return Math.abs(v)>=100?v.toFixed(1):v.toFixed(2);}
+function setText(id,val){document.getElementById(id).textContent=val;}
+
+/* ════════════════ RENDER ALL ══════════════════════ */
+function renderAll(){
+  renderKPIs(); buildDailyChart(); buildSegmentChart(); buildGauges();
+  buildInvChart(); buildProdNPDChart(); buildSchPOChart(); renderTable();
+}
+
+/* ── INIT ── */
+rebuildSegmentFilter();
+renderAll();
+</script>
+</body>
+</html>
